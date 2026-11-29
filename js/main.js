@@ -14,7 +14,7 @@ import { Net, snapshot, applySnapshot, smooth } from './net.js';
 
 await RAPIER.init();
 const $ = (id) => document.getElementById(id);
-const DT = 1 / 120, AUTON_S = 15, DRIVER_S = 105;
+const DT = 1 / 120, AUTON_S = 15, DRIVER_S = 105, SKILLS_S = 60;
 const LOOP_S = 0.02;      // opcontrol.cpp runs every 20 ms
 const LATENCY_S = 0.025;  // controller -> VEXnet radio -> Brain
 
@@ -195,6 +195,11 @@ function startMatch() {
 	sim.mode = 'auton'; sim.clock = AUTON_S;
 	startAuton('match');
 }
+// Drive Skills: the same field and start as a match, but just you driving for one minute (no auton).
+function startSkills() {
+	resetField();
+	sim.mode = 'driver'; sim.clock = SKILLS_S;
+}
 function practice() { stopAuton(); sim.mode = 'practice'; sim.final = null; }
 
 // ---- Title menu ----------------------------------------------------------------------
@@ -203,8 +208,8 @@ function startGame(game) {
 	sim.game = game; sim.menu = false; $('menu').hidden = true; document.body.classList.remove('menu-open');
 	$('start').value = $('mStart').value;
 	$('alliance').value = $('start').value.startsWith('red') ? 'red' : 'blue';
-	if (game === 'free') { resetField(); practice(); } else startMatch();
-	toast({ free: 'FREE DRIVE', solo: 'SOLO MATCH', ai: '2v2 vs AI' }[game], 'The view follows your robot · drag to look elsewhere · scroll to walk');
+	if (game === 'free') { resetField(); practice(); } else if (game === 'skills') startSkills(); else startMatch();
+	toast({ free: 'FREE DRIVE', solo: 'SOLO MATCH', ai: '2v2 vs AI', skills: 'DRIVE SKILLS · 1:00' }[game], 'The view follows your robot · drag to look elsewhere · scroll to walk');
 }
 function showMenu() { stopAuton(); sim.menu = true; $('menu').hidden = false; document.body.classList.add('menu-open'); $('mStart').value = $('start').value; showSettings(false); markMenu(0); }
 const menuItems = [...document.querySelectorAll('#mList .mi')];
@@ -233,7 +238,7 @@ document.querySelectorAll('#menu .back').forEach((b) => (b.onclick = () => showP
 $('btnMenu').onclick = () => { $('btnMenu').blur(); showMenu(); };
 addEventListener('keydown', (e) => {
 	if (!sim.menu || !$('controls').hidden || e.target.closest?.('select, input')) return;
-	const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+	const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
 	if (i >= 0) startGame(menuItems[i].dataset.game);
 	if (e.code === 'Enter' && !panelOpen()) pickMenu(menuItems[menuSel]);
 	// Arrows also reach menuPad as the D-pad, but a quick tap can fall between polls: act here and
@@ -536,7 +541,7 @@ function steadyScore(sc) {
 	return { ...sc, red: shown.red, blue: shown.blue };
 }
 function updateHud(score) {
-	const label = { practice: 'PRACTICE', auton: 'AUTONOMOUS', driver: 'DRIVER', ended: 'MATCH OVER' }[sim.mode];
+	const skills = sim.game === 'skills', label = { practice: 'PRACTICE', auton: 'AUTONOMOUS', driver: skills ? 'DRIVE SKILLS' : 'DRIVER', ended: skills ? 'SKILLS OVER' : 'MATCH OVER' }[sim.mode];
 	const run = sim.auton && sim.autonKind !== 'match' ? (sim.autonKind === 'macro' ? ' · MACRO' : ' · AUTON TEST') : '';
 	$('mode').textContent = label + run + robot.dirTag();
 	const pc = sim.autonKind === 'practice' ? AUTON_S - sim.autonT : null;

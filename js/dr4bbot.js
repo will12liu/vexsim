@@ -5,7 +5,7 @@
 // No robot code yet, so the controls follow 4787T's opcontrol (L1 / L2 lift, R1 grab, R2 / A
 // release) with B for the pincer. Robot-local inches: +x = front (pincer), +y up, +z right.
 import * as THREE from 'three';
-import { IN, PIN_H, CUP_H, GROUP, groups } from './field.js';
+import { IN, PIN_H, CUP_H, GROUP, groups, TOGGLE } from './field.js';
 import { Robot, CFG } from './robot.js';
 import { buildDr4bMesh } from './dr4bmodel.js';
 
@@ -38,7 +38,11 @@ export const DCFG = {
 	R1_LIFT_ROT: -1,                                      // R1: lift all the way down (the claw grabs off the floor)
 	liftDegPerSec: 170,                                   // 2 green motors, 5:1: 240 deg/s free, loaded
 };
-const C = DCFG, D = C.dr4b, P = C.pincer;
+// Toggle flipper (not in the CAD yet, so this is a stand-in): a pneumatic arm on each front corner that swings out
+// to put a rubber puck at the Toggle's axle height, and folds back when stowed. X on the V5 controller
+// (Y on Xbox) deploys / stows it. Drive into a Toggle with it out, one hit = one face.
+DCFG.flipper = { x: DCFG.length / 2 + 1.7, z: DCFG.width / 2 + 0.2, y: TOGGLE.axisH, r: 0.75, h: 1.0, hingeX: DCFG.length / 2 - 0.6, swingS: 0.25 };
+const C = DCFG, D = C.dr4b, P = C.pincer, F = C.flipper;
 C.liftMaxDeg = -C.LIFT_LIMIT_TOP_DEG + 2;
 C.liftMaxIn = 2 * ARM * (Math.sin(TH0 + C.liftMaxDeg * DEG) - Math.sin(TH0));
 C.liftInPerDeg = C.liftMaxIn / C.liftMaxDeg;          // average, for code that wants a rough number
@@ -81,6 +85,13 @@ export class Dr4bBot extends Robot {
 		for (const s of [-1, 1]) this.clawCols.push({ c: col(R.ColliderDesc.cuboid(1.0 * IN, (C.claw.h / 2) * IN, 0.2 * IN).setFriction(0.3)), p: [X + 0.9, cy, s * 2.45] });
 		// Pincer jaws (pins and cups only): swing out when open.
 		this.jawCols = [-1, 1].map((s) => ({ s, c: col(R.ColliderDesc.cuboid(1.3 * IN, 1.1 * IN, 0.33 * IN).setFriction(0.5)) }));
+		// Toggle flipper pucks: only solid while the arms are out.
+		this.flipperCols = [-1, 1].map((sd) => {
+			const c = world.createCollider(R.ColliderDesc.cylinder((F.h / 2) * IN, F.r * IN).setTranslation(F.x * IN, F.y * IN, sd * F.z * IN)
+				.setFriction(0.9).setDensity(0).setCollisionGroups(0), this.body);
+			this.colliders.push(c);
+			return c;
+		});
 		this.mesh = this.buildMesh();
 		this.scene.add(this.mesh);
 	}
@@ -88,6 +99,24 @@ export class Dr4bBot extends Robot {
 	buildMesh() {
 		const m = buildDr4bMesh(C);
 		this.parts = m;
+		// Flipper arms: a post up from the frame, then a bar that swings from folded-back to straight out.
+		const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd1, metalness: 0.8, roughness: 0.35 });
+		const blue = new THREE.MeshStandardMaterial({ color: 0x1e6fd9, roughness: 0.5 });
+		const rubber = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 });
+		const bar = F.x - F.hingeX;
+		m.flippers = [-1, 1].map((sd) => {
+			const post = new THREE.Mesh(new THREE.BoxGeometry(0.9 * IN, (F.y - 3.2) * IN, 0.9 * IN), steel);
+			post.position.set(F.hingeX * IN, ((F.y + 3.2) / 2) * IN, sd * F.z * IN);
+			const hinge = new THREE.Group();
+			hinge.position.set(F.hingeX * IN, F.y * IN, sd * F.z * IN);
+			const arm = new THREE.Mesh(new THREE.BoxGeometry(bar * IN, 0.9 * IN, 0.9 * IN), blue);
+			arm.position.x = (bar / 2) * IN;
+			const puck = new THREE.Mesh(new THREE.CylinderGeometry(F.r * IN, F.r * IN, F.h * IN, 20), rubber);
+			puck.position.x = bar * IN;
+			hinge.add(arm, puck);
+			m.body.add(post, hinge);
+			return { hinge, sd };
+		});
 		return m.group;
 	}
 
@@ -95,6 +124,7 @@ export class Dr4bBot extends Robot {
 		super.resetState();
 		this.pincer = null; this.pincerExtra = null; this.pincerHold = null;
 		this.pincerClosed = false; this.pincerT = 0;   // 0 open .. 1 closed
+		this.flipperOut = false; this.flipperT = 0;    // 0 stowed .. 1 out
 	}
 
 	// ---- Lift: DR4B arm angle from the rotation sensor ------------------------------------------
@@ -148,6 +178,9 @@ export class Dr4bBot extends Robot {
 
 	stepMechanisms(dt) {
 		super.stepMechanisms(dt);
+		this.flipperT += clamp((this.flipperOut ? 1 : 0) - this.flipperT, -dt / F.swingS, dt / F.swingS);
+		const solid = this.flipperT > 0.95;   // swung all the way out
+		for (const c of this.flipperCols || []) c.setCollisionGroups(solid ? groups(GROUP.robot, 0xffff) : 0);
 		const want = this.pincerClosed ? 1 : 0;
 		this.pincerT += clamp(want - this.pincerT, -dt / P.closeS, dt / P.closeS);
 		const open = P.openRad * (1 - this.pincerT);
@@ -188,6 +221,7 @@ export class Dr4bBot extends Robot {
 			m.g.position.x = mx * IN; m.g.position.y = my * IN;
 			m.gears[0].rotation.z = th * 1.0; m.gears[1].rotation.z = -th * 1.0;
 		}
+		for (const f of P2.flippers || []) f.hinge.rotation.y = f.sd * (1 - this.flipperT) * 2.6;   // folded back along the frame -> straight out
 		const open = P.openRad * (1 - this.pincerT);
 		for (const j of P2.jaws) j.g.rotation.y = -j.s * open;
 		if (P2.pincerRod) P2.pincerRod.position.z = (-0.75 + 0.6 * (1 - this.pincerT)) * IN;
@@ -196,7 +230,7 @@ export class Dr4bBot extends Robot {
 	// ---- HUD / controls --------------------------------------------------------------------
 	clawHud() {
 		const [mode, text] = super.clawHud();
-		return [mode, `${text} · PINCER ${this.pincerClosed ? 'CLOSED' : 'OPEN'}`];
+		return [mode, `${text} · PINCER ${this.pincerClosed ? 'CLOSED' : 'OPEN'} · FLIPPER ${this.flipperOut ? 'OUT' : 'IN'}`];
 	}
 	heldText(name) {
 		const p = this.pincer ? 'pincer ' + name(this.pincer) + (this.pincerExtra ? ' + ' + name(this.pincerExtra) : '') : '';
@@ -209,14 +243,16 @@ export class Dr4bBot extends Robot {
 			['Claw grab spin', k('R1'), k('RB'), k('E'), 'Toggle; also drops the lift to the floor. Back the claw SLOWLY into a standing stack: the flex wheels pull it in and stop by themselves'],
 			['Claw release spin', k('R2') + ' / ' + k('A'), k('RT') + ' / ' + k(x.A), k('Q') + ' / ' + k('F'), 'Toggle. Pushes the stack out the back; lowering it onto a goal also lets go'],
 			['Pincer open / close', k('B'), k(x.B), k('B'), 'Pneumatic. Drive the front over a standing cup / pin stack, close: it is clamped and carried. Open to drop it'],
+			['Toggle flipper out / in', k('X'), k(x.X), k('X'), 'Stand-in until it is in the CAD. Out: rubber pucks at Toggle height on both front corners; drive into a Toggle, one hit = one face. Stow it before driving the pincer around'],
 			['Take a match load', k('R1'), k('RB'), k('E'), 'Lift down, back the claw into the Loader square and slow'],
 			['Flip drive direction', k('↑'), 'D-pad ↑', k('↑'), 'Starts claw first; turning unchanged'],
 		];
 	}
 
 	opcontrol(c, hooks = {}) {
-		const pincerPress = c.B && !this.op.prev.B;
+		const pincerPress = c.B && !this.op.prev.B, flipPress = c.X && !this.op.prev.X && !c.A;
 		super.opcontrol(c, { ...hooks, macro: null });
+		if (flipPress && !this.tipped()) { this.flipperOut = !this.flipperOut; this.flash?.(this.flipperOut ? 'TOGGLE FLIPPER OUT' : 'TOGGLE FLIPPER IN'); }
 		if (pincerPress && !this.tipped()) { this.togglePincer(); this.flash?.(this.pincerClosed ? 'PINCER CLOSED' : 'PINCER OPEN'); }
 	}
 }
