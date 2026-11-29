@@ -346,6 +346,7 @@ export class Field {
 
 	// A piece the loader was holding that nothing picked up: back to a normal, solid piece.
 	freePiece(o) {
+		o.frozen = o.placed = false;
 		o.body.setBodyType(this.R.RigidBodyType.Dynamic, true);
 		for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(0xffffffff);
 	}
@@ -568,7 +569,7 @@ export class Field {
 		const { R, world } = this;
 		const t = (this.nestT = (this.nestT || 0) + dt);
 		const upY = (o) => { const r = o.body.rotation(); return 1 - 2 * (r.x * r.x + r.z * r.z); };
-		const free = (o) => this.has(o) && !o.held && o.body.isDynamic();
+		const free = (o) => this.has(o) && !o.held && (o.frozen || o.body.isDynamic());
 		const robotBody = new Map(robots.map((r) => [r.body.handle, r.body]));
 		const hitFast = (o) => {
 			let fast = false;
@@ -600,6 +601,15 @@ export class Field {
 			n.a.unlockT = n.b.unlockT = t + 1;
 		}
 		if (doomed.size) this.nests = this.nests.filter((n) => !doomed.has(n));
+		// Placed pieces that have settled upright become solid, immovable scenery: a stack you set down
+		// can't be knocked over (picking a piece back up with the claw / pincer makes it a normal piece again).
+		for (const o of [...this.pins, ...this.cups]) {
+			if (!o.placed || o.frozen || !this.has(o) || o.held || !o.body.isDynamic() || upY(o) < 0.97 || o.unlockT > t || o.funnel || t - o.placed < 1) continue;   // 1 s: let it land first
+			if (Math.hypot(...Object.values(o.body.linvel())) > 0.05 || Math.hypot(...Object.values(o.body.angvel())) > 0.5) continue;
+			o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+			o.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
+			o.frozen = true;
+		}
 		// Lock: every 6th step, pieces at rest and seated straight on the one below.
 		if ((this.nestTick = ((this.nestTick || 0) + 1) % 6)) return;
 		const still = (o) => free(o) && upY(o) > 0.995 && !(o.unlockT > t) && Math.hypot(...Object.values(o.body.linvel())) < 0.1 && Math.hypot(...Object.values(o.body.angvel())) < 1;

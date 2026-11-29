@@ -199,7 +199,7 @@ export class Robot {
 
 	// ---- Pieces in the claw ---------------------------------------------------------------------
 	attachPin(pin, slot) {
-		pin.held = slot;
+		pin.held = slot; pin.frozen = pin.placed = false;
 		for (const c of colsOf(pin)) c.setCollisionGroups(0);   // no contacts while held (disabling would zero the mass)
 		pin.body.setBodyType(this.R.RigidBodyType.KinematicPositionBased, true);
 		this[slot] = pin;
@@ -208,7 +208,7 @@ export class Robot {
 	releasePin(pin, keepVel = true, push = null) {
 		const slot = pin.held;
 		if (slot && this[slot] === pin) this[slot] = null;
-		pin.held = null;
+		pin.held = null; pin.placed = (this.field.nestT || 0) + 0.001;   // once it settles upright it is solid (Field.stepNests)
 		pin.body.setBodyType(this.R.RigidBodyType.Dynamic, true);
 		// Briefly ignore the claw so a piece let go from the grip can drop out of it.
 		for (const c of colsOf(pin)) c.setCollisionGroups(groups(0xffff & ~GROUP.claw, 0xffff & ~GROUP.claw));
