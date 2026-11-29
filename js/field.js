@@ -24,7 +24,7 @@ export const TOGGLE = { axisH: WALL_H + 1.19, inset: 0.3, len: 25.8, face: 2.03 
 export const TOGGLE_EFFORT = 14;
 // Nested stacks: centre-to-centre heights (inches) of a pin resting in a cup and a cup resting on
 // a pin's collar, and the robot speed (m/s, ~8 in/s) that knocks a stack apart.
-const NEST = { pinInCup: 3.55, cupOnPin: 3.39, knock: 0.2 };
+export const NEST = { pinInCup: 3.55, cupOnPin: 3.39, knock: 0.2 };
 export const toggleFaces = (quad) => (quad.startsWith('red') ? ['yellow', 'blue', 'red'] : ['yellow', 'red', 'blue']);
 export const COLORS = { red: 0xd62828, blue: 0x1e6fd9, yellow: 0xf5c518, neutral: 0x2b2b2b };
 export const GROUP = { robot: 0x0002, toggle: 0x0004, wall: 0x0008, claw: 0x0010, fixed: 0x0020 };

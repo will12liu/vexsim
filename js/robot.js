@@ -4,7 +4,7 @@
 // Toggle bumper end), +y up, +z right. The claw is on the back (-x); the driver drives claw first
 // (opcontrol starts with drive_direction = -1).
 import * as THREE from 'three';
-import { IN, W, PIN_H, CUP_H, MID, GROUP, groups, toField, LOADER, TOGGLE } from './field.js';
+import { IN, W, PIN_H, CUP_H, MID, GROUP, groups, toField, LOADER, TOGGLE, NEST } from './field.js';
 import { buildRobotMesh } from './robotmodel.js';
 import { Drivetrain } from './drivetrain.js';
 
@@ -229,15 +229,18 @@ export class Robot {
 		for (const k of isCup ? this.field.pins : this.field.cups) {
 			if (k.held) continue;
 			const t = k.body.translation(), r = k.body.rotation();
-			const up = Math.abs(1 - 2 * (r.x * r.x + r.z * r.z)) > 0.8;
+			const up = Math.abs(1 - 2 * (r.x * r.x + r.z * r.z)) > 0.4;   // even a pin knocked askew in the cup comes with it
 			const flat = Math.hypot(t.x - to.x, t.z - to.z) / IN, dy = (t.y - to.y) / IN;
 			if (up && flat < 1.3 && (isCup ? dy > 0.5 && dy < 5.5 : dy < -0.5 && dy > -5.5) && Math.abs(dy) < bd) { bd = Math.abs(dy); best = k; }
 		}
 		if (!best) return;
-		const t = best.body.translation(), r = best.body.rotation(), inv = qo.clone().invert();
+		// Carried as one solid stack: the partner rides exactly seated on / in the grabbed piece, straight
+		// along its axis, never tilted or sunk into it (the cup's taper seats it, like the real parts).
+		const seat = isCup ? NEST.pinInCup : -NEST.cupOnPin;
+		const rb = best.body.rotation(), flipped = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(rb.x, rb.y, rb.z, rb.w)).dot(new THREE.Vector3(0, 1, 0).applyQuaternion(qo)) < 0;
 		this.clawRel = {
-			pos: new THREE.Vector3(t.x - to.x, t.y - to.y, t.z - to.z).applyQuaternion(inv),
-			quat: inv.multiply(new THREE.Quaternion(r.x, r.y, r.z, r.w)),
+			pos: new THREE.Vector3(0, seat * IN, 0),
+			quat: flipped ? new THREE.Quaternion(1, 0, 0, 0) : new THREE.Quaternion(),   // same way up as the grabbed piece (an upside-down cup stays upside-down)
 		};
 		this.attachPin(best, 'clawExtraPiece');
 	}
