@@ -608,6 +608,9 @@ export class Field {
 			if (Math.hypot(...Object.values(o.body.linvel())) > 0.05 || Math.hypot(...Object.values(o.body.angvel())) > 0.5) continue;
 			o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 			o.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
+			// Immovable, and invisible to the claw / pincer: they are moved by teleporting their colliders, and a
+			// kinematic piece they land in would eject the robot with unlimited force (it flew out of the field).
+			for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(groups(GROUP.fixed, 0xffff));
 			o.frozen = true;
 		}
 		// Lock: every 6th step, pieces at rest and seated straight on the one below.

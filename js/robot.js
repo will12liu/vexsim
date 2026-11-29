@@ -4,7 +4,7 @@
 // Toggle bumper end), +y up, +z right. The claw is on the back (-x); the driver drives claw first
 // (opcontrol starts with drive_direction = -1).
 import * as THREE from 'three';
-import { IN, W, PIN_H, CUP_H, MID, GROUP, groups, toField, LOADER, TOGGLE, NEST } from './field.js';
+import { IN, W, PIN_H, CUP_H, MID, GROUP, groups, toField, LOADER, TOGGLE, NEST, WALL } from './field.js';
 import { buildRobotMesh } from './robotmodel.js';
 import { Drivetrain } from './drivetrain.js';
 
@@ -604,6 +604,13 @@ export class Robot {
 			if (this.clawDeg !== undefined && !Number.isFinite(this.clawDeg)) this.clawDeg = this.clawTarget || 0;
 			if (!Number.isFinite(this.liftDeg)) this.liftDeg = 0;
 			this.drive.reset();
+			return;
+		}
+		// Never let a contact fling the robot: a jump of several inches in one step, or leaving the field, is undone.
+		const lg = this.lastGood;
+		if (lg && (Math.hypot(tr.x - lg.t.x, tr.z - lg.t.z) > 0.1 || Math.abs(tr.x) > (WALL + 1) * IN || Math.abs(tr.z) > (WALL + 1) * IN)) {
+			this.body.setTranslation(lg.t, true); this.body.setRotation(lg.r, true);
+			this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 			return;
 		}
 		this.lastGood = { t: { ...tr }, r: { ...this.body.rotation() } };
