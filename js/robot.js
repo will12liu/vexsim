@@ -522,7 +522,10 @@ export class Robot {
 			// The floor stops a stack the claw lowers onto it (the rollers slide down the cup instead).
 			const half = (this.claw.kind === 'cup' ? CUP_H : PIN_H) / 2, rel0 = this.clawRel;
 			const e0 = this.clawExtraPiece, below = Math.max(half, e0 && rel0 && rel0.pos.y < 0 ? -rel0.pos.y / IN + (e0.kind === 'cup' ? CUP_H : PIN_H) / 2 : 0);
-			const mp = this.toWorld(x, Math.max(h.y + this.liftIn(), below + 0.12), z);
+			// Goals and standing pieces stop the stack too: it can't be lowered through them.
+			const bot = this.clawBottom(), offY = bot === this.claw ? 0 : (rel0 ? -rel0.pos.y / IN : 0);
+			const hit = this.field.restCenter(bot, ...(() => { const w = this.toWorld(x, 0, z); return [w.x, w.z]; })()) + offY;
+			const mp = this.toWorld(x, Math.max(h.y + this.liftIn(), below + 0.12, hit), z);
 			this.claw.body.setNextKinematicTranslation(mp);
 			this.claw.body.setNextKinematicRotation({ x: mq.x, y: mq.y, z: mq.z, w: mq.w });
 			const e = this.clawExtraPiece, rel = this.clawRel;

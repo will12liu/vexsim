@@ -766,6 +766,29 @@ export class Field {
 		return null;
 	}
 
+	// Lowest height (inches, piece centre) piece o can have at world (x, z) without being inside a Goal
+	// or another standing piece. The claw carries pieces with contacts off, so lowering a stack over a
+	// Goal would push it right through the Goal; the claw uses this as a floor, like it does the field.
+	restCenter(o, x, z, withPieces = true) {
+		const half = (k) => (k.kind === 'cup' ? CUP_H : PIN_H) / 2, isCup = o.kind === 'cup';
+		let need = half(o);
+		for (const g of this.goals) {
+			const d = Math.hypot(x / IN - g.fx, z / IN + g.fy);
+			if (d > 2.1 + (isCup ? CUP_R : PIN_R)) continue;
+			need = Math.max(need, !isCup && d < 0.7 ? g.H - PIN_COLLAR + half(o) : g.H + half(o));   // a pin's collar can drop into the hole
+		}
+		for (const k of withPieces ? [...this.pins, ...this.cups] : []) {
+			if (k === o || k.held) continue;
+			const r = k.body.rotation();
+			if (1 - 2 * (r.x * r.x + r.z * r.z) < 0.85) continue;
+			const kt = k.body.translation(), fd = Math.hypot(x - kt.x, z - kt.z) / IN;
+			if (fd >= 3.1) continue;
+			const seat = fd < 1.0 && k.kind !== o.kind ? (isCup ? NEST.cupOnPin : NEST.pinInCup) : half(o) + half(k) + 0.1;
+			need = Math.max(need, kt.y / IN + seat);
+		}
+		return need;
+	}
+
 	// A piece let go while overlapping others (the claw carries it with contacts off, so lowering it
 	// onto a stack pushes it right through) would sit inside them, with nothing for the solver to
 	// push against, so it phases. Move it out first: up onto the seat of a pin/cup it is over, or
@@ -777,6 +800,8 @@ export class Field {
 		if (!upOf(o.body)) return { x: 0, y: 0, z: 0 };
 		for (let iter = 0; iter < 6; iter++) {
 			let moved = false;
+			const rest = this.restCenter(o, p.x, p.z, false) * IN;   // never inside a Goal
+			if (p.y < rest - 0.01) { p.y = rest; moved = true; }
 			for (const k of [...this.pins, ...this.cups]) {
 				if (k === o || k.held || !upOf(k.body)) continue;
 				const kt = k.body.translation(), fx = p.x - kt.x, fz = p.z - kt.z, fd = Math.hypot(fx, fz) / IN, dy = (p.y - kt.y) / IN;
