@@ -220,6 +220,12 @@ export class Robot {
 		if (!this.releasingPair) this.field.depenetrate(pin);
 	}
 
+	// Is piece o inside the space the claw (mouth, rollers, housing) takes up right now?
+	inClawZone(o) {
+		const l = this.toLocal(new THREE.Vector3().copy(o.body.translation())), half = (o.kind === 'cup' ? CUP_H : PIN_H) / 2, lift = this.liftIn();
+		return Math.abs(l.z) < 3.6 && l.x > this.C.clawX - 4.5 && l.x < this.C.clawX + 3.6 && l.y + half > lift - 0.5 && l.y - half < lift + (this.C.clawTop ?? 7.4) + 1;
+	}
+
 	// A pin sitting in a cup, or a cup sitting on a pin: the claw takes the pair. Kept in place
 	// relative to the grabbed piece.
 	grabPartner(o) {
@@ -451,8 +457,14 @@ export class Robot {
 	}
 
 	stepPins(dt) {
-		for (const r of this.justReleased || []) if ((r.t -= dt) <= 0 && !r.pin.held && this.field.has(r.pin)) for (const c of colsOf(r.pin)) c.setCollisionGroups(0xffffffff);
-		if (this.justReleased) this.justReleased = this.justReleased.filter((r) => r.t > 0);
+		// A released piece ignores the claw until it has left it: turning the claw solid around a stack still
+		// standing in it would shove the stack out sideways (or drag it along when the robot drives off).
+		for (const r of this.justReleased || []) {
+			if ((r.t -= dt) > 0 || r.pin.held || !this.field.has(r.pin) || this.inClawZone(r.pin)) continue;
+			for (const c of colsOf(r.pin)) c.setCollisionGroups(0xffffffff);
+			r.done = true;
+		}
+		if (this.justReleased) this.justReleased = this.justReleased.filter((r) => !r.done && !r.pin.held && this.field.has(r.pin));
 		this.releaseCool = Math.max(0, this.releaseCool - dt);
 		const spinIn = this.clawSpin < -30, lift = this.liftIn();
 		// Flex wheels spinning in pull a stack between them; stopped (or holding) they're a wall.
