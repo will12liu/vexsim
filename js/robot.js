@@ -217,6 +217,7 @@ export class Robot {
 		const f = push || { x: 0, y: 0, z: 0 };
 		pin.body.setLinvel({ x: v.x + f.x, y: v.y + f.y, z: v.z + f.z }, true);
 		pin.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+		if (!this.releasingPair) this.field.depenetrate(pin);
 	}
 
 	// A pin sitting in a cup, or a cup sitting on a pin: the claw takes the pair. Kept in place
@@ -255,9 +256,15 @@ export class Robot {
 		this.pulling = null;
 		const bottom = this.clawBottom(), top = bottom === main ? extra : main;
 		const off = top ? new THREE.Vector3().copy(top.body.translation()).sub(bottom.body.translation()) : null;
+		this.releasingPair = true;
 		if (extra) this.releasePin(extra, keepVel, push);
 		this.releasePin(main, keepVel, push);
+		this.releasingPair = false;
 		this.clawRel = null;
+		// Never let go inside another piece: lift the bottom one out, the other with it.
+		const lift = this.field.depenetrate(bottom);
+		if (top && (lift.x || lift.y || lift.z)) { const q = top.body.translation(); top.body.setTranslation({ x: q.x + lift.x, y: q.y + lift.y, z: q.z + lift.z }, true); top.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+		else if (top) this.field.depenetrate(top);
 		if (!assist || !this.field.assistDrop(bottom, 1.3) || !top) return;
 		if (top.kind === 'pin' && bottom.kind === 'pin') return;
 		const b = bottom.body.translation(), h = off.length();   // stack straight up over the seated bottom piece

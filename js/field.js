@@ -766,6 +766,38 @@ export class Field {
 		return null;
 	}
 
+	// A piece let go while overlapping others (the claw carries it with contacts off, so lowering it
+	// onto a stack pushes it right through) would sit inside them, with nothing for the solver to
+	// push against, so it phases. Move it out first: up onto the seat of a pin/cup it is over, or
+	// sideways off a same-kind piece. Returns how far it moved so a held pair can move together.
+	depenetrate(o) {
+		const t0 = o.body.translation(), p = { x: t0.x, y: t0.y, z: t0.z };
+		const upOf = (b) => { const r = b.rotation(); return 1 - 2 * (r.x * r.x + r.z * r.z) > 0.85; };
+		const half = (k) => (k.kind === 'cup' ? CUP_H : PIN_H) / 2;
+		if (!upOf(o.body)) return { x: 0, y: 0, z: 0 };
+		for (let iter = 0; iter < 6; iter++) {
+			let moved = false;
+			for (const k of [...this.pins, ...this.cups]) {
+				if (k === o || k.held || !upOf(k.body)) continue;
+				const kt = k.body.translation(), fx = p.x - kt.x, fz = p.z - kt.z, fd = Math.hypot(fx, fz) / IN, dy = (p.y - kt.y) / IN;
+				if (Math.abs(dy) >= half(o) + half(k)) continue;
+				if (k.kind !== o.kind) {
+					const seat = o.kind === 'pin' ? NEST.pinInCup : NEST.cupOnPin;
+					if (fd < 1.0 && dy > -0.5 && dy < seat) { p.y = kt.y + seat * IN; p.x = kt.x; p.z = kt.z; moved = true; }   // the taper funnels it onto the axis
+				} else if (fd < 1.0) {   // same kind on the same axis (a stack): sit above it, never inside
+					if (dy > -0.5 && dy < half(o) + half(k) + 0.1) { p.y = kt.y + (half(o) + half(k) + 0.1) * IN; moved = true; }
+				} else if (fd < 3.4) {
+					const d = fd < 0.01 ? 1 : fd * IN, ux = fd < 0.01 ? 1 : fx / d, uz = fd < 0.01 ? 0 : fz / d;
+					p.x = kt.x + ux * 3.45 * IN; p.z = kt.z + uz * 3.45 * IN; moved = true;
+				}
+			}
+			if (!moved) break;
+		}
+		const d = { x: p.x - t0.x, y: p.y - t0.y, z: p.z - t0.z };
+		if (d.x || d.y || d.z) { o.body.setTranslation(p, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+		return d;
+	}
+
 	assistDrop(o, tol = 2.5) {
 		const t = toField(o.body.translation()), cup = this.cups.includes(o);
 		for (const g of this.goals) {
