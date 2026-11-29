@@ -299,6 +299,7 @@ export class Robot {
 			y: Math.max(l.y - this.liftIn(), half + 0.3 - this.liftIn()),
 			q: this.quat().invert().multiply(new THREE.Quaternion(r.x, r.y, r.z, r.w)),
 		};
+		this.clawY = null;
 		this.attachPin(o, 'claw');
 		this.grabPartner(o);
 		this.pulling = instant ? null : { t: 0, dur: 0.2, x: l.x, z: l.z };
@@ -540,7 +541,12 @@ export class Robot {
 			// Goals and standing pieces stop the stack too: it can't be lowered through them.
 			const bot = this.clawBottom(), offY = bot === this.claw ? 0 : (rel0 ? -rel0.pos.y / IN : 0);
 			const hit = this.field.restCenter(bot, ...(() => { const w = this.toWorld(x, 0, z); return [w.x, w.z]; })()) + offY;
-			const mp = this.toWorld(x, Math.max(h.y + this.liftIn(), below + 0.12, hit), z);
+			// Goals / pieces stop the stack from going down through them; it rises onto them quickly, not in one jump.
+			const base = Math.max(h.y + this.liftIn(), below + 0.12);
+			let cy = base;
+			if (hit > base) cy = this.clawY != null && this.clawY < hit ? Math.max(base, Math.min(hit, this.clawY + 60 * dt)) : hit;
+			this.clawY = cy;
+			const mp = this.toWorld(x, cy, z);
 			this.claw.body.setNextKinematicTranslation(mp);
 			this.claw.body.setNextKinematicRotation({ x: mq.x, y: mq.y, z: mq.z, w: mq.w });
 			const e = this.clawExtraPiece, rel = this.clawRel;

@@ -785,7 +785,7 @@ export class Field {
 		for (const g of this.goals) {
 			const d = Math.hypot(x / IN - g.fx, z / IN + g.fy);
 			if (d > 2.1 + (isCup ? CUP_R : PIN_R)) continue;
-			need = Math.max(need, !isCup && d < 0.7 ? g.H - PIN_COLLAR + half(o) : g.H + half(o));   // a pin's collar can drop into the hole
+			need = Math.max(need, !isCup && d < 1.3 ? g.H - PIN_COLLAR + half(o) : g.H + half(o));   // a pin within the funnel's reach (assistDrop) drops into the hole
 		}
 		for (const k of withPieces ? [...this.pins, ...this.cups] : []) {
 			if (k === o || k.held) continue;
@@ -793,7 +793,7 @@ export class Field {
 			if (1 - 2 * (r.x * r.x + r.z * r.z) < 0.85) continue;
 			const kt = k.body.translation(), fd = Math.hypot(x - kt.x, z - kt.z) / IN;
 			if (fd >= 3.1) continue;
-			const seat = fd < 1.0 && k.kind !== o.kind ? (isCup ? NEST.cupOnPin : NEST.pinInCup) : half(o) + half(k) + 0.1;
+			const seat = fd < 1.3 && k.kind !== o.kind ? (isCup ? NEST.cupOnPin : NEST.pinInCup) : half(o) + half(k) + 0.1;
 			need = Math.max(need, kt.y / IN + seat);
 		}
 		return need;
