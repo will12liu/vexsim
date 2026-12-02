@@ -558,6 +558,27 @@ export class Field {
 		}
 	}
 
+	// Make a placed piece solid scenery: straightened (keeps its spin), immovable, and invisible to the
+	// claw / pincer (they move by teleporting their colliders, and a solid piece they land in would eject
+	// the robot with unlimited force). Whatever it stands on is frozen with it so nothing can slide out
+	// from under it.
+	freezePiece(o) {
+		if (o.frozen || !this.has(o) || o.held) return;
+		const { R } = this, r = o.body.rotation();
+		const yaw = Math.atan2(2 * (r.w * r.y + r.x * r.z), 1 - 2 * (r.y * r.y + r.x * r.x));
+		o.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+		o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+		o.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
+		for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(groups(GROUP.fixed, 0xffff));
+		o.frozen = true;
+		const t = o.body.translation();
+		for (const k of [...this.pins, ...this.cups]) {
+			if (k === o || k.frozen || k.held || !k.body.isDynamic()) continue;
+			const kt = k.body.translation(), q = k.body.rotation();
+			if (Math.hypot(kt.x - t.x, kt.z - t.z) / IN < 1.6 && kt.y < t.y && (t.y - kt.y) / IN < 7.5 && 1 - 2 * (q.x * q.x + q.z * q.z) > 0.8) this.freezePiece(k);
+		}
+	}
+
 	// ---- Nested stacks -----------------------------------------------------------
 	// A pin seated in a cup, or a cup seated on a pin, locks together like the real parts do
 	// (taper inside the cup, collar on the rim), so a tall stack stands straight instead of the
@@ -604,14 +625,11 @@ export class Field {
 		// Placed pieces that have settled upright become solid, immovable scenery: a stack you set down
 		// can't be knocked over (picking a piece back up with the claw / pincer makes it a normal piece again).
 		for (const o of [...this.pins, ...this.cups]) {
-			if (!o.placed || o.frozen || !this.has(o) || o.held || !o.body.isDynamic() || upY(o) < 0.97 || o.unlockT > t || o.funnel || t - o.placed < 1) continue;   // 1 s: let it land first
-			if (Math.hypot(...Object.values(o.body.linvel())) > 0.05 || Math.hypot(...Object.values(o.body.angvel())) > 0.5) continue;
-			o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-			o.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
-			// Immovable, and invisible to the claw / pincer: they are moved by teleporting their colliders, and a
-			// kinematic piece they land in would eject the robot with unlimited force (it flew out of the field).
-			for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(groups(GROUP.fixed, 0xffff));
-			o.frozen = true;
+			if (!o.placed || o.frozen || !this.has(o) || o.held || !o.body.isDynamic() || o.unlockT > t || o.funnel) continue;
+			const age = t - o.placed, still = Math.hypot(...Object.values(o.body.linvel())) < 0.15 && Math.hypot(...Object.values(o.body.angvel())) < 2;
+			// Landed (0.3 s) and mostly upright and slow, or it has had 2 s: solid, whatever it is doing.
+			if (age < 0.3 || upY(o) < 0.8 || (age < 2 && (!still || upY(o) < 0.95))) continue;
+			this.freezePiece(o);
 		}
 		// Lock: every 6th step, pieces at rest and seated straight on the one below.
 		if ((this.nestTick = ((this.nestTick || 0) + 1) % 6)) return;
