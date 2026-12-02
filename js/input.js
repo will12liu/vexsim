@@ -135,7 +135,7 @@ export class Input {
 				Up: b(12), Down: b(13), Left: b(14), Right: b(15),
 			});
 		}
-		if (this.hidPad) merge(this.hidPad);
+		if (this.hidPad && performance.now() - (this.hidPad.t || 0) < 600) merge(this.hidPad);   // reports stopped (hub dropped them): don't keep the last stick position held
 		if (this.external) merge(this.external);
 		return c;
 	}

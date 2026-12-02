@@ -20,7 +20,7 @@ export async function connectSwitchPad(input, onStatus, { ask = true } = {}) {
 	input.hidName = dev.productName || 'USB controller';
 	dev.addEventListener('inputreport', (e) => {
 		const s = parse(e.reportId, e.data, st);
-		if (s) { input.hidPad = s; st.reports++; }
+		if (s) { s.t = performance.now(); input.hidPad = s; st.reports++; }
 	});
 	// Switch Pro over USB: handshake, then "USB only" so it keeps sending, then full input reports.
 	const send = (id, bytes) => dev.sendReport(id, new Uint8Array(bytes)).catch(() => {});
@@ -42,7 +42,8 @@ function axis(st, i, raw, flip) {
 	const c = (st.cal[i] ||= { mid: raw, lo: raw - 1200, hi: raw + 1200 });
 	c.lo = Math.min(c.lo, raw); c.hi = Math.max(c.hi, raw);
 	const v = raw >= c.mid ? (raw - c.mid) / (c.hi - c.mid) : (raw - c.mid) / (c.mid - c.lo);
-	return Math.round(Math.max(-1, Math.min(1, v)) * 127 * (flip ? -1 : 1));
+	const dead = Math.abs(v) < 0.12 ? 0 : Math.sign(v) * (Math.abs(v) - 0.12) / 0.88;   // stick noise / a worn centre must not drive the robot
+	return Math.round(Math.max(-1, Math.min(1, dead)) * 127 * (flip ? -1 : 1));
 }
 
 // -> { ly, rx, L1, L2, R1, R2, A, B, X, Y, Up, Down, Left, Right }. Switch face buttons sit where the
