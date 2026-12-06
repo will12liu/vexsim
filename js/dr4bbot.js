@@ -242,7 +242,7 @@ export class Dr4bBot extends Robot {
 			['DR4B lift', k('L1') + ' / ' + k('L2'), k('LB') + ' / ' + k('LT'), k('R') + ' / ' + k('G'), 'Hold. Full power both ways; L2 stops at the rotation sensor\'s lowest angle. Drive power drops with the lift up; it is top-heavy, so ease off before stopping'],
 			['Claw spin', k('R1'), k('RB'), k('E'), 'Toggle. Back the claw SLOWLY into a standing stack: the flex wheels pull it in and stop by themselves'],
 			['Claw open', k('R2'), k('RT'), k('Q'), 'Toggle. Lets the stack go out the back; lowering it onto a goal also lets go'],
-			['Pincer (claw_2)', k('A'), k(x.A), k('F'), 'Pneumatic toggle. Drive the front over a standing cup / pin stack and close it: it is clamped and carried'],
+			['Pincer (claw_2)', k('A'), k(x.A), k('F'), 'Pneumatic toggle. Holding something in the claw: opens and drops it (onto a goal if you are right over one). Otherwise drive the front over a standing cup / pin stack and close it to carry it'],
 			['Toggle motor', k('X') + ' (hold)', k(x.X) + ' (hold)', k('X') + ' (hold)', 'The arm is out while you hold it. Drive into a Toggle, one hit = one face'],
 			['Take a match load', k('R1'), k('RB'), k('E'), 'Lift down, back the claw into the Loader square and slow'],
 		];
@@ -256,6 +256,7 @@ export class Dr4bBot extends Robot {
 		if (press('R1')) { this.liftRelease(); this.op.preset = false; }
 		if (c.L2 && !c.L1) this.cascadeMove(-127);
 		if (!!c.X !== this.flipperOut) this.flipperOut = !!c.X;
-		if (press('A')) { this.togglePincer(); this.flash?.(this.pincerClosed ? 'PINCER CLOSED' : 'PINCER OPEN'); }
+		if (press('A') && this.claw && !this.pincer) { this.pincerClosed = false; this.releaseClaw(true, true); this.clawDriverReset(); this.releaseCool = 0.8; this.flash?.('PINCER OPEN'); }
+		else if (press('A')) { this.togglePincer(); this.flash?.(this.pincerClosed ? 'PINCER CLOSED' : 'PINCER OPEN'); }
 	}
 }
