@@ -49,7 +49,7 @@ class ApogeeBot extends variant(Robot, null, 0x2e7d4f) {
 }
 
 export const ROBOTS = {
-	dr4b: { name: 'DR4B (new robot)', sub: 'From the Onshape CAD: 6-wheel drive, DR4B lift with the flex-wheel claw on the back, pneumatic pincer on the front. No robot code yet', cls: Dr4bBot },
+	dr4b: { name: 'DR4B (new robot)', sub: 'From the Onshape CAD: 6-wheel drive, DR4B lift with the flex-wheel claw on the back, pneumatic pincer on the front. Controls follow the V2 code', cls: Dr4bBot },
 	titanium: { name: '4787T Titanium', sub: 'Flex-wheel claw on the back, cascade, Toggle arms with rubber pucks', cls: Robot },
 	intake: { name: 'Ground intake (first build)', sub: 'Sept to Oct 2026: front intake into a hopper, flip claw on the back, cascade', cls: IntakeBot },
 	'40000a': { name: '40000A Apogee', sub: 'Great Planes 2026 reveal: claw bot with one-button autostack. X turns it on; the lift rises to clear the goal you back toward. Our claw bot\'s frame', cls: ApogeeBot },

@@ -27,7 +27,7 @@ export const TOGGLE_EFFORT = 14;
 export const NEST = { pinInCup: 3.55, cupOnPin: 3.39, knock: 0.2 };
 export const toggleFaces = (quad) => (quad.startsWith('red') ? ['yellow', 'blue', 'red'] : ['yellow', 'red', 'blue']);
 export const COLORS = { red: 0xd62828, blue: 0x1e6fd9, yellow: 0xf5c518, neutral: 0x2b2b2b };
-export const GROUP = { robot: 0x0002, toggle: 0x0004, wall: 0x0008, claw: 0x0010, fixed: 0x0020 };
+export const GROUP = { robot: 0x0002, toggle: 0x0004, wall: 0x0008, claw: 0x0010, fixed: 0x0020, held: 0x0040 };
 export const groups = (member, filter) => ((member & 0xffff) << 16) | (filter & 0xffff);
 
 const GOALS = [
@@ -173,6 +173,23 @@ function ringColliders(R, desc, rInner, thick, h, yCenter, extra, n = 8) {
 			.setTranslation(Math.cos(a) * rm * IN, yCenter * IN, Math.sin(a) * rm * IN)
 			.setRotation(q);
 		out.push(extra ? extra(d) : d);
+	}
+	return out;
+}
+
+const CUP_IN = [1.15, 1.36], CUP_WALL = 0.3, CUP_SEG = 8;
+function cupWalls(R) {
+	const half = CUP_H / 2, lean = Math.atan2(CUP_IN[1] - CUP_IN[0], half);
+	const rMid = (CUP_IN[0] + CUP_IN[1]) / 2 + (CUP_WALL / 2) / Math.cos(lean);
+	const side = 2 * (CUP_IN[1] + CUP_WALL) * Math.tan(Math.PI / CUP_SEG);
+	const out = [];
+	for (const s of [1, -1]) for (let j = 0; j < CUP_SEG; j++) {
+		const a = ((j + (s > 0 ? 0 : 0.5)) / CUP_SEG) * Math.PI * 2;
+		const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
+			.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * lean));
+		out.push(R.ColliderDesc.cuboid((CUP_WALL / 2) * IN, (half / 2 / Math.cos(lean)) * IN, (side / 2) * IN)
+			.setTranslation(Math.cos(a) * rMid * IN, s * (half / 2) * IN, Math.sin(a) * rMid * IN)
+			.setRotation(q).setDensity(0).setFriction(0.5).setRestitution(0));
 	}
 	return out;
 }
@@ -698,10 +715,10 @@ export class Field {
 			.setCcdEnabled(true).setLinearDamping(0.3).setAngularDamping(2.5));
 		// Inner radius 1.4" (the ribs): the pin's lower taper (max 1.3") drops in, its collar (1.52")
 		// rests on the rim, and the cup sits on the next pin's collar taper.
-		const wall = CUP_R - 1.4;
-		for (const d of ringColliders(R, null, CUP_R - wall, wall, CUP_H, 0, (d) => d.setDensity(285).setFriction(0.5)))
-			world.createCollider(d, body);
-		world.createCollider(R.ColliderDesc.cylinder(0.05 * IN, (CUP_R - wall) * IN).setDensity(500), body);
+		const m = 0.06, rm = 1.4 * IN, hh = CUP_H * IN;
+		world.createCollider(R.ColliderDesc.cylinder(0.08 * IN, CUP_IN[0] * IN).setFriction(0.5).setRestitution(0)
+			.setMassProperties(m, { x: 0, y: 0, z: 0 }, { x: m * (rm * rm / 2 + hh * hh / 12), y: m * rm * rm, z: m * (rm * rm / 2 + hh * hh / 12) }, { x: 0, y: 0, z: 0, w: 1 }), body);
+		for (const d of cupWalls(R)) world.createCollider(d, body);
 		// Real cup: clear half flares out to a rim, opaque dark-grey half flares to a base.
 		const mesh = new THREE.Group();
 		for (const s of [1, -1]) {

@@ -199,7 +199,7 @@ export class Robot {
 
 	// ---- Pieces in the claw ---------------------------------------------------------------------
 	attachPin(pin, slot) {
-		pin.held = slot; pin.frozen = pin.placed = false;
+		pin.held = slot; pin.frozen = pin.placed = false; pin.heldAt = this.t; pin.solidHeld = false;
 		for (const c of colsOf(pin)) c.setCollisionGroups(0);   // no contacts while held (disabling would zero the mass)
 		pin.body.setBodyType(this.R.RigidBodyType.KinematicPositionBased, true);
 		this[slot] = pin;
@@ -208,7 +208,7 @@ export class Robot {
 	releasePin(pin, keepVel = true, push = null) {
 		const slot = pin.held;
 		if (slot && this[slot] === pin) this[slot] = null;
-		pin.held = null; pin.placed = (this.field.nestT || 0) + 0.001;   // once it settles upright it is solid (Field.stepNests)
+		pin.held = null; pin.solidHeld = false; pin.placed = (this.field.nestT || 0) + 0.001;   // once it settles upright it is solid (Field.stepNests)
 		pin.body.setBodyType(this.R.RigidBodyType.Dynamic, true);
 		// Briefly ignore the claw so a piece let go from the grip can drop out of it.
 		for (const c of colsOf(pin)) c.setCollisionGroups(groups(0xffff & ~GROUP.claw, 0xffff & ~GROUP.claw));
@@ -218,6 +218,16 @@ export class Robot {
 		pin.body.setLinvel({ x: v.x + f.x, y: v.y + f.y, z: v.z + f.z }, true);
 		pin.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 		if (!this.releasingPair) this.field.depenetrate(pin);
+	}
+
+	solidifyHeld() {
+		const mask = groups(GROUP.held, 0xffff & ~(GROUP.robot | GROUP.claw | GROUP.toggle | GROUP.wall | GROUP.fixed | GROUP.held));
+		for (const slot of ['claw', 'clawExtraPiece', 'pincer', 'pincerExtra']) {
+			const o = this[slot];
+			if (!o || o.solidHeld || this.t - o.heldAt < 0.3 || (this.pulling && slot.startsWith('claw'))) continue;
+			for (const c of colsOf(o)) c.setCollisionGroups(mask);
+			o.solidHeld = true;
+		}
 	}
 
 	// Is piece o inside the space the claw (mouth, rollers, housing) takes up right now?
@@ -467,6 +477,7 @@ export class Robot {
 		}
 		if (this.justReleased) this.justReleased = this.justReleased.filter((r) => !r.done && !r.pin.held && this.field.has(r.pin));
 		this.releaseCool = Math.max(0, this.releaseCool - dt);
+		this.solidifyHeld();
 		const spinIn = this.clawSpin < -30, lift = this.liftIn();
 		// Flex wheels spinning in pull a stack between them; stopped (or holding) they're a wall.
 		// The stack is wider than the gap between the roller columns, so solid ones shoved it aside.

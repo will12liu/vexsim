@@ -56,7 +56,7 @@ resize();
 // ---- World ---------------------------------------------------------------------------
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 world.timestep = DT;
-if (world.integrationParameters) world.integrationParameters.numSolverIterations = 8;
+if (world.integrationParameters) Object.assign(world.integrationParameters, { numSolverIterations: 8, erp: 0.8, allowedLinearError: 0.0004, predictionDistance: 0.003 });
 const field = new Field(RAPIER, world, scene);
 // The robot you drive: picked on the title menu (robots.js), remembered on this device.
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };

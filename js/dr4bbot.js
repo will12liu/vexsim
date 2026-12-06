@@ -2,8 +2,8 @@
 // traction, omni a side; 4 blue motors, 36T -> 48T = 450 rpm), a double reverse four-bar lift
 // (2 green motors through 12T -> 60T, rotation sensor on the arm axle) carrying the flex-wheel
 // claw at the back, and a pneumatic gear pincer on the front that clamps one cup / pin stack.
-// No robot code yet, so the controls follow 4787T's opcontrol (L1 / L2 lift, R1 grab, R2 / A
-// release) with B for the pincer. Robot-local inches: +x = front (pincer), +y up, +z right.
+// Controls follow the V2 code (main.cpp opcontrol): L1 / L2 lift, R1 claw spin, R2 claw open,
+// A pincer, X held for the Toggle motor. Robot-local inches: +x = front (pincer), +y up, +z right.
 import * as THREE from 'three';
 import { IN, PIN_H, CUP_H, GROUP, groups, TOGGLE } from './field.js';
 import { Robot, CFG } from './robot.js';
@@ -236,23 +236,26 @@ export class Dr4bBot extends Robot {
 		const p = this.pincer ? 'pincer ' + name(this.pincer) + (this.pincerExtra ? ' + ' + name(this.pincerExtra) : '') : '';
 		return [super.heldText(name), p].filter((s) => s && s !== '—').join(' · ') || '—';
 	}
-	static hasMacro = false;   // B is the pincer
+	static hasMacro = false;
 	static controlRows(k, x) {
 		return [
-			['DR4B lift', k('L1') + ' / ' + k('L2'), k('LB') + ' / ' + k('LT'), k('R') + ' / ' + k('G'), 'No robot code yet: same buttons as 4787T. Drive power drops with the lift up (anti-tip); it is top-heavy, so ease off before stopping'],
-			['Claw grab spin', k('R1'), k('RB'), k('E'), 'Toggle; also drops the lift to the floor. Back the claw SLOWLY into a standing stack: the flex wheels pull it in and stop by themselves'],
-			['Claw release spin', k('R2') + ' / ' + k('A'), k('RT') + ' / ' + k(x.A), k('Q') + ' / ' + k('F'), 'Toggle. Pushes the stack out the back; lowering it onto a goal also lets go'],
-			['Pincer open / close', k('B'), k(x.B), k('B'), 'Pneumatic. Drive the front over a standing cup / pin stack, close: it is clamped and carried. Open to drop it'],
-			['Toggle flipper out / in', k('X'), k(x.X), k('X'), 'Stand-in until it is in the CAD. Out: rubber pucks at Toggle height on both front corners; drive into a Toggle, one hit = one face. Stow it before driving the pincer around'],
+			['DR4B lift', k('L1') + ' / ' + k('L2'), k('LB') + ' / ' + k('LT'), k('R') + ' / ' + k('G'), 'Hold. Full power both ways; L2 stops at the rotation sensor\'s lowest angle. Drive power drops with the lift up; it is top-heavy, so ease off before stopping'],
+			['Claw spin', k('R1'), k('RB'), k('E'), 'Toggle. Back the claw SLOWLY into a standing stack: the flex wheels pull it in and stop by themselves'],
+			['Claw open', k('R2'), k('RT'), k('Q'), 'Toggle. Lets the stack go out the back; lowering it onto a goal also lets go'],
+			['Pincer (claw_2)', k('A'), k(x.A), k('F'), 'Pneumatic toggle. Drive the front over a standing cup / pin stack and close it: it is clamped and carried'],
+			['Toggle motor', k('X') + ' (hold)', k(x.X) + ' (hold)', k('X') + ' (hold)', 'The arm is out while you hold it. Drive into a Toggle, one hit = one face'],
 			['Take a match load', k('R1'), k('RB'), k('E'), 'Lift down, back the claw into the Loader square and slow'],
-			['Flip drive direction', k('↑'), 'D-pad ↑', k('↑'), 'Starts claw first; turning unchanged'],
 		];
 	}
 
 	opcontrol(c, hooks = {}) {
-		const pincerPress = c.B && !this.op.prev.B, flipPress = c.X && !this.op.prev.X && !c.A;
-		super.opcontrol(c, { ...hooks, macro: null });
-		if (flipPress && !this.tipped()) { this.flipperOut = !this.flipperOut; this.flash?.(this.flipperOut ? 'TOGGLE FLIPPER OUT' : 'TOGGLE FLIPPER IN'); }
-		if (pincerPress && !this.tipped()) { this.togglePincer(); this.flash?.(this.pincerClosed ? 'PINCER CLOSED' : 'PINCER OPEN'); }
+		const prev = this.v2prev || {}, press = (b) => c[b] && !prev[b];
+		this.v2prev = { ...c };
+		super.opcontrol({ ...c, A: false, B: false, X: false, Up: false }, { ...hooks, macro: null });
+		if (this.tipped()) return;
+		if (press('R1')) { this.liftRelease(); this.op.preset = false; }
+		if (c.L2 && !c.L1) this.cascadeMove(-127);
+		if (!!c.X !== this.flipperOut) this.flipperOut = !!c.X;
+		if (press('A')) { this.togglePincer(); this.flash?.(this.pincerClosed ? 'PINCER CLOSED' : 'PINCER OPEN'); }
 	}
 }
