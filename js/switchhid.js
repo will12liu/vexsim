@@ -6,12 +6,18 @@ const NINTENDO = 0x057e;
 
 export function hidSupported() { return 'hid' in navigator; }
 
+export function watchPads(input, onStatus) {
+	if (!hidSupported()) return;
+	navigator.hid.addEventListener('connect', () => connectSwitchPad(input, onStatus, { ask: false }).catch(() => {}));
+	connectSwitchPad(input, onStatus, { ask: false }).catch(() => {});
+}
+
 export async function connectSwitchPad(input, onStatus, { ask = true } = {}) {
 	if (!hidSupported()) { onStatus?.('Use Chrome or Edge for this'); return false; }
 	let dev = (await navigator.hid.getDevices()).find((d) => d.vendorId === NINTENDO);
 	if (!dev && ask) {
 		// Gamepads (usage page 1, usage 5) of any brand, plus anything Nintendo.
-		const picked = await navigator.hid.requestDevice({ filters: [{ vendorId: NINTENDO }, { usagePage: 1, usage: 5 }] }).catch(() => []);
+		const picked = await navigator.hid.requestDevice({ filters: [{ vendorId: NINTENDO }, { usagePage: 1, usage: 4 }, { usagePage: 1, usage: 5 }, { usagePage: 1, usage: 8 }] }).catch(() => []);
 		dev = picked[0];
 	}
 	if (!dev) { if (ask) onStatus?.('No controller picked'); return false; }

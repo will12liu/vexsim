@@ -9,7 +9,7 @@ import { Input } from './input.js';
 import { HumanPlayers } from './human.js';
 import { makeAuton } from './auton.js';
 import { connectV5 } from './v5serial.js';
-import { connectSwitchPad, hidSupported } from './switchhid.js';
+import { connectSwitchPad, hidSupported, watchPads } from './switchhid.js';
 import { Net, snapshot, applySnapshot, smooth } from './net.js';
 
 await RAPIER.init();
@@ -232,6 +232,7 @@ function pickMenu(b) {
 	else if (b.dataset.act === 'settings') showPanel('mSettings');
 	else if (b.dataset.act === 'online') showPanel('mOnline');
 	else if (b.dataset.act === 'controls') showControls(true);
+	else if (b.dataset.act === 'pad') connectSwitchPad(input, toast);
 }
 menuItems.forEach((b, i) => { b.onclick = () => pickMenu(b); b.onmouseenter = () => markMenu(i); });
 document.querySelectorAll('#menu .back').forEach((b) => (b.onclick = () => showPanel(null)));
@@ -367,8 +368,8 @@ $('btnStop').onclick = () => stopAuton('stopped');
 $('btnV5').onclick = () => { $('btnV5').blur(); connectV5(input, toast); };
 // Controllers Chrome doesn't pick up by itself (e.g. Switch-Pro-style knockoffs): talk to them directly.
 for (const id of ['btnPad', 'mPad']) $(id).onclick = () => { $(id).blur(); connectSwitchPad(input, toast); };
-if (hidSupported()) connectSwitchPad(input, toast, { ask: false }).catch(() => {});   // reconnect one picked before
-else for (const id of ['btnPad', 'mPad']) $(id).hidden = true;
+watchPads(input, toast);
+if (!hidSupported()) for (const id of ['btnPad', 'mPad']) $(id).hidden = true;
 $('layout').onchange = (e) => { input.layout = e.target.value; };
 $('alliance').onchange = () => resetField();
 $('start').onchange = () => { $('alliance').value = $('start').value.startsWith('red') ? 'red' : 'blue'; resetField(); };
